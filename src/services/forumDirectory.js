@@ -143,17 +143,22 @@ async function syncForumPost(guild, creatorId) {
 
   const availableTags = channel.availableTags.length ? channel.availableTags : await ensureTags(channel);
   const { embeds, components } = await buildStarterPayload(guild, creator);
+  const shouldBeClosed = creator.status === 'STEPPED_DOWN' || creator.status === 'SUSPENDED';
+
+  // An archived or locked thread rejects every edit below, and a forum post is
+  // archived whenever it goes idle (Discord does it on its own after a few days) —
+  // exactly the creators who get archived or suspended. So the post is opened up
+  // first and, for a closed creator, locked and archived again at the end. Both
+  // flags go in one call because an archived thread can't be locked by itself.
+  if (post.archived || post.locked) {
+    await post.edit({ archived: false, locked: false }).catch((err) => logger.warn(`Could not reopen forum post for creator ${creatorId}: ${err.message}`));
+  }
   const starter = await post.fetchStarterMessage().catch(() => null);
   await starter?.edit({ embeds, components }).catch((err) => logger.warn(`Could not edit forum post for creator ${creatorId}: ${err.message}`));
-  await post.setAppliedTags(tagIdsFor(availableTags, creator)).catch(() => {});
+  await post.setAppliedTags(tagIdsFor(availableTags, creator)).catch((err) => logger.warn(`Could not retag forum post for creator ${creatorId}: ${err.message}`));
 
-  const shouldBeClosed = creator.status === 'STEPPED_DOWN' || creator.status === 'SUSPENDED';
   if (shouldBeClosed) {
-    if (!post.locked) await post.setLocked(true).catch(() => {});
-    if (!post.archived) await post.setArchived(true).catch(() => {});
-  } else {
-    if (post.archived) await post.setArchived(false).catch(() => {});
-    if (post.locked) await post.setLocked(false).catch(() => {});
+    await post.edit({ locked: true, archived: true }).catch((err) => logger.warn(`Could not close forum post for creator ${creatorId}: ${err.message}`));
   }
 }
 
@@ -214,4 +219,7 @@ async function deleteForumPost(guild, creator) {
   await post?.delete().catch((err) => logger.warn(`Could not delete forum post for creator ${creator.id}: ${err.message}`));
 }
 
-module.exports = { ensureForumPost, syncForumPost, mirrorPost, refreshMirroredPost, deleteMirroredPost, deleteForumPost };
+module.exports = {
+  ensureForumPost, syncForumPost, mirrorPost, refreshMirroredPost, deleteMirroredPost, deleteForumPost,
+  STATUS_LABELS, computeTagNames,
+};

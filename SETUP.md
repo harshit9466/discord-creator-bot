@@ -22,7 +22,10 @@ this needs two privileged intents.
 4. **General Information** tab → copy the Application ID into `.env` as `CLIENT_ID`.
 5. **OAuth2 → URL Generator** → scopes: `bot`, `applications.commands`.
    Bot permissions: Send Messages, Embed Links, Attach Files, Create Public
-   Threads, Read Message History, Manage Messages (for pinning the home menu).
+   Threads, Read Message History, Manage Messages (for pinning the home menu),
+   Manage Webhooks (Feed posts are sent through a webhook the bot creates in the
+   Feed channel, so they show the creator's own name and avatar; without this
+   permission the bot falls back to posting its own card).
    Open the generated URL, invite it to your server.
 
 ## 2. Set up the database

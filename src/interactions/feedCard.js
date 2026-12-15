@@ -3,6 +3,7 @@ const postRepo = require('../db/postRepository');
 const config = require('../config');
 const { buildPostMessage, buildPostEdit } = require('../utils/postCard');
 const forumDirectory = require('../services/forumDirectory');
+const feedWebhook = require('../services/feedWebhook');
 const logger = require('../utils/logger');
 
 function buildFeedComponents(post) {
@@ -20,7 +21,11 @@ function buildFeedComponents(post) {
 // message with a reaction on it.
 async function publishPost(guild, { creatorTag, avatarUrl, post }) {
   const channel = await guild.channels.fetch(config.feedChannelId);
-  const message = await channel.send(buildPostMessage({ creatorTag, avatarUrl, post, actionRows: buildFeedComponents(post) }));
+  const actionRows = buildFeedComponents(post);
+  // Sent as the creator (name + avatar) through the Feed webhook; when that isn't
+  // possible the bot's own card goes out instead, so a post is never lost.
+  const message = await feedWebhook.sendAsCreator(channel, { creatorTag, avatarUrl, post, actionRows })
+    ?? await channel.send(buildPostMessage({ creatorTag, avatarUrl, post, actionRows }));
   await postRepo.setFeedMessageId(post.id, message.id);
   await message.react('❤️').catch(() => {});
   await message.startThread({ name: `Comments — ${creatorTag}`, autoArchiveDuration: 1440 }).catch(() => {});
@@ -36,7 +41,12 @@ async function publishPost(guild, { creatorTag, avatarUrl, post }) {
 async function refreshFeedMessage(guild, post, creatorTag, avatarUrl) {
   const channel = await guild.channels.fetch(config.feedChannelId);
   const message = await channel.messages.fetch(post.feed_message_id);
-  await message.edit(buildPostEdit(message, { creatorTag, avatarUrl, post, actionRows: buildFeedComponents(post) }));
+  const actionRows = buildFeedComponents(post);
+  if (message.webhookId) {
+    await feedWebhook.editAsCreator(channel, message, { post, actionRows });
+    return message;
+  }
+  await message.edit(buildPostEdit(message, { creatorTag, avatarUrl, post, actionRows }));
   return message;
 }
 

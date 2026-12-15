@@ -122,6 +122,25 @@ function buildPostEdit(message, { creatorTag, avatarUrl, post, actionRows = [] }
   return { embeds: [buildPostCard({ creatorTag, avatarUrl, post }), ...buildGalleryEmbeds(post)] };
 }
 
+// The Feed entry as a creator's own post would look: no card, just what a normal
+// message shows — the caption, the media in Discord's native grid, a small status
+// line and the action buttons. The creator's name and avatar come from the webhook
+// that sends it (services/feedWebhook.js), so nothing here repeats them. Media URLs
+// go in unsigned because this payload is rebuilt on every edit, long after the
+// original signed links expired.
+function buildCreatorPostPayload({ post, actionRows = [] }) {
+  const components = [];
+  if (post.caption) components.push(new TextDisplayBuilder().setContent(post.caption));
+
+  const media = collectAllMedia(post).slice(0, MAX_GALLERY_ITEMS);
+  if (media.length > 0) {
+    components.push(new MediaGalleryBuilder().addItems(media.map((url) => new MediaGalleryItemBuilder().setURL(stripCdnSignature(url)))));
+  }
+  components.push(new TextDisplayBuilder().setContent(`-# ${footerText(post)}`), ...actionRows);
+
+  return { components, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
+}
+
 // One-off migration payload (scripts/convertLegacyPostsToGallery.js): turns an
 // existing embed-style message into a gallery card in place. Discord rejects
 // IS_COMPONENTS_V2 on an edit unless content and embeds are explicitly cleared.
@@ -136,5 +155,5 @@ function buildGalleryConversion(args) {
 
 module.exports = {
   getCardColor, buildPostCard, buildGalleryEmbeds, collectVideoFiles, usesGallery, buildPostMessage, buildPostEdit,
-  buildGalleryConversion,
+  buildGalleryConversion, buildCreatorPostPayload,
 };

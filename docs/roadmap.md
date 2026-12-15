@@ -200,6 +200,35 @@ deleted the whole post. Three changes:
   flows, auto-warn pacing and per-guild settings, settings validation). Not yet
   exercised against live Discord.
 
+## Phase 7 — Feed posts under the creator's own name
+
+- New Feed posts are sent through a webhook the bot owns in the Feed channel
+  (`services/feedWebhook.js`, named "Creator Feed", found by owner + name so it survives
+  restarts and is created only once, even for simultaneous first posts). Each message
+  sets the creator's display name and avatar, so the Feed reads as their own post
+  instead of "CreatorsHub". The payload (`postCard.buildCreatorPostPayload`) is a
+  top-level Components V2 layout with no card: caption, the media in Discord's native
+  grid, a `-#` status line (content type, requests open/closed) and the Profile /
+  Request buttons. Media goes in unsigned, since the payload is rebuilt on every edit.
+- What it can't do: Discord still tags webhook messages APP, and the name isn't a link
+  to the creator's real profile — a bot can't post from a user's actual account.
+- **Fallback, never a lost post:** if the creator's name contains `clyde` or `discord`
+  (Discord rejects those in webhook names), the webhook errors, or the bot lacks Manage
+  Webhooks, `feedCard.publishPost` sends the previous bot-authored card instead and logs
+  a warning. A webhook a mod deleted is recreated once.
+- **Editing routes on the message, not the post:** `feedCard.refreshFeedMessage` checks
+  `message.webhookId` — webhook posts are edited through the webhook (a webhook can only
+  edit its own messages), older bot-authored posts keep the embed/gallery edit paths.
+  Deleting works for both because the bot has Manage Messages. Existing Feed posts are
+  not converted: moving them to the webhook would mean deleting and re-sending them,
+  which loses their reactions and comment threads.
+- The forum directory mirror (`forumDirectory.mirrorPost`) is unchanged and still
+  posted by the bot.
+- Tested against a local Postgres with mock channels and webhooks (lookup/reuse/race,
+  payload shape, fallbacks, publish, and all three edit routes). Not yet exercised
+  against live Discord: whether Discord accepts the V2 payload from a webhook with a
+  per-message name and avatar is the thing to confirm on the first real post.
+
 ## Incidents this session
 
 Two production bugs surfaced and fixed during real testing — see

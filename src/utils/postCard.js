@@ -2,7 +2,7 @@ const {
   EmbedBuilder, ContainerBuilder, SectionBuilder, TextDisplayBuilder, ThumbnailBuilder,
   MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, escapeMarkdown,
 } = require('discord.js');
-const { isImageUrl } = require('./media');
+const { isImageUrl, stripCdnSignature } = require('./media');
 
 // Shared "render a post as a Discord message" logic, used by both the Feed
 // (feedCard.js) and the creator directory's Forum mirror (forumDirectory.js).
@@ -61,7 +61,7 @@ function collectVideoFiles(post) {
 // `actionRows` (e.g. the Feed's Profile / Request buttons) go inside the container
 // so they read as part of the card. The gallery references the stored URLs directly —
 // no download/re-upload — so a refresh is just "rebuild from the DB row".
-function buildGalleryContainer({ creatorTag, avatarUrl, post, actionRows = [] }) {
+function buildGalleryContainer({ creatorTag, avatarUrl, post, actionRows = [], unsigned = false }) {
   // Unlike an embed author field, TextDisplay renders markdown — escape the name so
   // a display name like "*cool*" can't restyle the header.
   const headerText = new TextDisplayBuilder().setContent(
@@ -79,7 +79,8 @@ function buildGalleryContainer({ creatorTag, avatarUrl, post, actionRows = [] })
     container.addTextDisplayComponents(headerText);
   }
 
-  const items = collectAllMedia(post).slice(0, MAX_GALLERY_ITEMS).map((url) => new MediaGalleryItemBuilder().setURL(url));
+  const items = collectAllMedia(post).slice(0, MAX_GALLERY_ITEMS)
+    .map((url) => new MediaGalleryItemBuilder().setURL(unsigned ? stripCdnSignature(url) : url));
   container
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(items))
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${footerText(post)}`));
@@ -121,6 +122,18 @@ function buildPostEdit(message, { creatorTag, avatarUrl, post, actionRows = [] }
   return { embeds: [buildPostCard({ creatorTag, avatarUrl, post }), ...buildGalleryEmbeds(post)] };
 }
 
+// One-off migration payload (scripts/convertLegacyPostsToGallery.js): turns an
+// existing embed-style message into a gallery card in place. Discord rejects
+// IS_COMPONENTS_V2 on an edit unless content and embeds are explicitly cleared.
+// Existing attachments are deliberately NOT cleared — they turn invisible in a V2
+// message but survive, so the bot's own copy of a video isn't lost if the creator's
+// original upload turns out to be gone. Stored URLs are mostly expired by now, so
+// the gallery gets them unsigned and lets Discord re-sign them.
+function buildGalleryConversion(args) {
+  return { ...buildGalleryPayload({ ...args, unsigned: true }), content: null, embeds: [] };
+}
+
 module.exports = {
   getCardColor, buildPostCard, buildGalleryEmbeds, collectVideoFiles, usesGallery, buildPostMessage, buildPostEdit,
+  buildGalleryConversion,
 };

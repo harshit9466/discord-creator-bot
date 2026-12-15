@@ -79,9 +79,12 @@ something to automate silently. Run 2026-09-15: 25 creators onboarded, 0 errors.
 - **Multi-media posting** — native message-drop, the guided post flow's DM step, and
   the Feed itself previously only ever kept the first attachment of a multi-file
   message; every extra photo/video was silently dropped. Posts now store every
-  attachment (`posts.extra_media_urls`); the Feed renders extra images as gallery
-  embeds (main card + up to 9 more — Discord's 10-embed-per-message cap) and any
-  video/non-image file as a raw attachment instead (videos can't be embedded).
+  attachment (`posts.extra_media_urls`). A post with 2+ media items renders as a
+  Components V2 card whose `MediaGallery` shows up to 10 photos *and* videos in
+  Discord's native grid (one post, not stacked blocks); text-only and single-media
+  posts keep the classic embed card. Posts published before the gallery card
+  existed keep editing as embeds (`postCard.buildPostEdit` keys off the existing
+  message's `IsComponentsV2` flag, since Discord can't remove that flag).
   Smoke-tested against real Postgres: create/read/single-vs-multi-attachment all
   round-trip correctly, including the `hasColumn`/`alterTable` migration needed
   because `posts` already existed in production before this column did.
@@ -137,8 +140,8 @@ deleted the whole post. Three changes:
   a post, not just chat in my thread" signal).
 - **The Forum directory now mirrors actual content**, not just a status card —
   `forumDirectory.mirrorPost` sends every new post into the creator's own forum
-  thread as it's made (`src/utils/postCard.js` holds the shared embed-building
-  logic so `feedCard.js` and `forumDirectory.js` don't require each other in a
+  thread as it's made (`src/utils/postCard.js` holds the shared card-building
+  logic (embed or gallery) so `feedCard.js` and `forumDirectory.js` don't require each other in a
   cycle). Scrolling a creator's forum thread now shows everything they've shared,
   oldest to newest, and since it's a normal Discord thread members can reply right
   there to actually talk to them — the starter message stays a lightweight status

@@ -2,7 +2,7 @@ const { ChannelType, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle 
 const config = require('../config');
 const creatorRepo = require('../db/creatorRepository');
 const postRepo = require('../db/postRepository');
-const { buildPostCard, buildGalleryEmbeds, collectVideoFiles } = require('../utils/postCard');
+const { buildPostMessage, buildPostEdit } = require('../utils/postCard');
 const logger = require('../utils/logger');
 
 // Optional feature: CREATOR_FORUM_CHANNEL_ID isn't in production yet (the channel
@@ -172,10 +172,7 @@ async function mirrorPost(guild, post, creatorTag, avatarUrl) {
   const wasArchived = thread.archived;
   if (wasArchived) await thread.setArchived(false).catch(() => {});
 
-  const message = await thread.send({
-    embeds: [buildPostCard({ creatorTag, avatarUrl, post }), ...buildGalleryEmbeds(post)],
-    files: collectVideoFiles(post),
-  });
+  const message = await thread.send(buildPostMessage({ creatorTag, avatarUrl, post }));
   await postRepo.setForumMirrorMessageId(post.id, message.id);
 
   if (wasArchived) await thread.setArchived(true).catch(() => {});
@@ -191,7 +188,8 @@ async function refreshMirroredPost(guild, post, creatorTag, avatarUrl) {
   const thread = await guild.channels.fetch(creator.forum_post_id).catch(() => null);
   if (!thread) return;
   const message = await thread.messages.fetch(post.forum_mirror_message_id).catch(() => null);
-  await message?.edit({ embeds: [buildPostCard({ creatorTag, avatarUrl, post }), ...buildGalleryEmbeds(post)] })
+  if (!message) return;
+  await message.edit(buildPostEdit(message, { creatorTag, avatarUrl, post }))
     .catch((err) => logger.warn(`Could not refresh forum mirror for post ${post.id}: ${err.message}`));
 }
 

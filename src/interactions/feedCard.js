@@ -1,7 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const postRepo = require('../db/postRepository');
 const config = require('../config');
-const { buildPostCard, buildGalleryEmbeds, collectVideoFiles } = require('../utils/postCard');
+const { buildPostMessage, buildPostEdit } = require('../utils/postCard');
 const forumDirectory = require('../services/forumDirectory');
 const logger = require('../utils/logger');
 
@@ -20,11 +20,7 @@ function buildFeedComponents(post) {
 // message with a reaction on it.
 async function publishPost(guild, { creatorTag, avatarUrl, post }) {
   const channel = await guild.channels.fetch(config.feedChannelId);
-  const message = await channel.send({
-    embeds: [buildPostCard({ creatorTag, avatarUrl, post }), ...buildGalleryEmbeds(post)],
-    files: collectVideoFiles(post),
-    components: buildFeedComponents(post),
-  });
+  const message = await channel.send(buildPostMessage({ creatorTag, avatarUrl, post, actionRows: buildFeedComponents(post) }));
   await postRepo.setFeedMessageId(post.id, message.id);
   await message.react('❤️').catch(() => {});
   await message.startThread({ name: `Comments — ${creatorTag}`, autoArchiveDuration: 1440 }).catch(() => {});
@@ -33,13 +29,14 @@ async function publishPost(guild, { creatorTag, avatarUrl, post }) {
   return message;
 }
 
-// Re-renders the Feed message in place after a caption edit — same embeds/gallery
-// logic as publishPost, just editing instead of sending, and never touching the
-// existing reactions/thread/components.
+// Re-renders the Feed message in place after a caption edit or a media removal —
+// same rendering as publishPost, just editing instead of sending, and never
+// touching the existing reactions/thread. Whether it re-renders as a gallery card
+// or as embeds depends on how the message was originally published (buildPostEdit).
 async function refreshFeedMessage(guild, post, creatorTag, avatarUrl) {
   const channel = await guild.channels.fetch(config.feedChannelId);
   const message = await channel.messages.fetch(post.feed_message_id);
-  await message.edit({ embeds: [buildPostCard({ creatorTag, avatarUrl, post }), ...buildGalleryEmbeds(post)] });
+  await message.edit(buildPostEdit(message, { creatorTag, avatarUrl, post, actionRows: buildFeedComponents(post) }));
   return message;
 }
 

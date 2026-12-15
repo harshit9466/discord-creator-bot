@@ -125,10 +125,11 @@ function buildPostEdit(message, { creatorTag, avatarUrl, post, actionRows = [] }
 // One-off migration payload (scripts/convertLegacyPostsToGallery.js): turns an
 // existing embed-style message into a gallery card in place. Discord rejects
 // IS_COMPONENTS_V2 on an edit unless content and embeds are explicitly cleared.
-// Existing attachments are deliberately NOT cleared — they turn invisible in a V2
-// message but survive, so the bot's own copy of a video isn't lost if the creator's
-// original upload turns out to be gone. Stored URLs are mostly expired by now, so
-// the gallery gets them unsigned and lets Discord re-sign them.
+// `attachments` is deliberately left out of the payload, but don't count on the
+// bot's own re-uploaded video copies surviving: after the real conversion Discord
+// listed none on the edited message. The gallery points at the creators' original
+// uploads, and stored URLs are mostly expired by now, so it gets them unsigned and
+// lets Discord re-sign them.
 function buildGalleryConversion(args) {
   return { ...buildGalleryPayload({ ...args, unsigned: true }), content: null, embeds: [] };
 }

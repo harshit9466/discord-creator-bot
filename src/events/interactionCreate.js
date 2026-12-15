@@ -12,6 +12,8 @@ const modRoster = require('../interactions/modRoster');
 const modSettings = require('../interactions/modSettings');
 const creatorDirectory = require('../interactions/creatorDirectory');
 const modPanel = require('../interactions/modPanel');
+const modInactivity = require('../interactions/modInactivity');
+const inactivityFlow = require('../interactions/inactivityFlow');
 const introFlow = require('../interactions/introFlow');
 const postControls = require('../interactions/postControls');
 
@@ -55,6 +57,14 @@ function resolveHandler(interaction) {
     if (id === 'modsettings_edit_eligibility') return modSettings.showEligibilityModal;
     if (id === 'modsettings_edit_policy') return modSettings.showPolicyModal;
     if (id === 'modsettings_view_policy') return modSettings.viewFullPolicy;
+    if (id === 'modsettings_edit_inactivity') return modSettings.showInactivityModal;
+
+    if (id === 'modpanel_inactwarn') return modInactivity.startWarn;
+    if (id === 'modpanel_inactwarn_go') return modInactivity.confirmWarn;
+    if (id === 'modpanel_inactarchive') return modInactivity.startArchive;
+    if (id === 'modpanel_inactarchive_go') return modInactivity.confirmArchive;
+    if (id === 'modpanel_inact_cancel') return modInactivity.cancel;
+    if (id.startsWith('inactreply_')) return inactivityFlow.showReplyModal;
 
     if (id === 'modpanel_roster') return modPanel.routeRoster;
     if (id === 'modpanel_settings') return modPanel.routeSettings;
@@ -127,6 +137,8 @@ function resolveHandler(interaction) {
     if (id.startsWith('reqreportmodal_')) return reports.handleRequestReportModal;
     if (id === 'modsettings_eligibility_modal') return modSettings.handleEligibilitySubmit;
     if (id === 'modsettings_policy_modal') return modSettings.handlePolicySubmit;
+    if (id === 'modsettings_inactivity_modal') return modSettings.handleInactivitySubmit;
+    if (id.startsWith('inactmodal_')) return inactivityFlow.handleReplySubmit;
     if (id.startsWith('modpanel_suspendmodal_')) return modPanel.handleSuspendSubmit;
     if (id.startsWith('introcustommodal_')) return introFlow.handleCustomModalSubmit;
     return null;

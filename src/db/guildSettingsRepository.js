@@ -62,4 +62,15 @@ async function updatePolicy(guildId, policyText, updatedBy) {
   return getSettings(guildId);
 }
 
-module.exports = { getSettings, trackedChannelIds, updateEligibility, updatePolicy };
+async function updateInactivityGraceDays(guildId, days, updatedBy) {
+  await getSettings(guildId);
+  await db('guild_settings').where({ guild_id: guildId }).update({
+    inactivity_grace_days: days,
+    updated_at: db.fn.now(),
+    updated_by: updatedBy,
+  });
+  cache.delete(guildId);
+  return getSettings(guildId);
+}
+
+module.exports = { getSettings, trackedChannelIds, updateEligibility, updatePolicy, updateInactivityGraceDays };

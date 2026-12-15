@@ -92,6 +92,21 @@ async function initDb() {
     });
   }
 
+  // Inactivity warning lifecycle (services/inactivity.js): warned_at/archive_at are
+  // set when a mod sends the warning and cleared on archive or reactivation;
+  // reason/duration hold the creator's reply and stay visible to mods while archived.
+  const inactivityColumns = {
+    inactivity_warned_at: (t) => t.timestamp('inactivity_warned_at'),
+    inactivity_archive_at: (t) => t.timestamp('inactivity_archive_at'),
+    inactivity_reason: (t) => t.text('inactivity_reason'),
+    inactivity_duration: (t) => t.string('inactivity_duration', 100),
+  };
+  for (const [column, addColumn] of Object.entries(inactivityColumns)) {
+    if (!(await db.schema.hasColumn('creators', column))) {
+      await db.schema.alterTable('creators', addColumn);
+    }
+  }
+
   // extra_media_urls was added after the posts table already existed in production
   // (Neon) — the createTable block above only runs on a brand-new DB, so this ALTER
   // is what actually gets the column onto the live table. Idempotent: on a fresh DB
@@ -216,6 +231,14 @@ async function initDb() {
       t.text('creator_policy');
       t.timestamp('updated_at').notNullable().defaultTo(db.fn.now());
       t.string('updated_by', 20);
+    });
+  }
+
+  // Added after guild_settings already existed in production; mod-editable from
+  // Program Settings. How long a warned creator has to reply before auto-archive.
+  if (!(await db.schema.hasColumn('guild_settings', 'inactivity_grace_days'))) {
+    await db.schema.alterTable('guild_settings', (t) => {
+      t.integer('inactivity_grace_days').unsigned().notNullable().defaultTo(7);
     });
   }
 

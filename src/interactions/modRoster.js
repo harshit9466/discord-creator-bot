@@ -26,7 +26,10 @@ async function postRoster(interaction) {
       return `${icon} **${name}** — on break, checks in ${returns}`;
     }
     if (creator.status === 'STEPPED_DOWN') {
-      return `${icon} **${name}** — archived`;
+      // Duration only, not the reason: the roster is one un-paginated embed, and a
+      // reason of up to 500 characters per archived creator would overflow it.
+      const away = creator.inactivity_duration ? ` (inactive: ${creator.inactivity_duration.slice(0, 40)})` : '';
+      return `${icon} **${name}** — archived${away}`;
     }
 
     const lastPost = await postRepo.getLastPostDate(creator.id);

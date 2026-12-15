@@ -66,11 +66,55 @@ async function clearBreakReturn(creatorId) {
 }
 
 async function reactivate(creatorId) {
-  return db('creators').where({ id: creatorId }).update({ status: 'ACTIVE', break_return_at: null, step_down_mode: null });
+  return db('creators').where({ id: creatorId }).update({
+    status: 'ACTIVE',
+    break_return_at: null,
+    step_down_mode: null,
+    inactivity_warned_at: null,
+    inactivity_archive_at: null,
+    inactivity_reason: null,
+    inactivity_duration: null,
+  });
 }
 
+// Any archive ends a pending inactivity warning — there's nothing left to auto-archive.
 async function stepDown(creatorId, mode) {
-  return db('creators').where({ id: creatorId }).update({ status: 'STEPPED_DOWN', step_down_mode: mode });
+  return db('creators').where({ id: creatorId }).update({
+    status: 'STEPPED_DOWN',
+    step_down_mode: mode,
+    inactivity_warned_at: null,
+    inactivity_archive_at: null,
+  });
+}
+
+async function setInactivityWarning(creatorId, warnedAt, archiveAt) {
+  return db('creators').where({ id: creatorId }).update({ inactivity_warned_at: warnedAt, inactivity_archive_at: archiveAt });
+}
+
+async function clearInactivityWarning(creatorId) {
+  return db('creators').where({ id: creatorId }).update({ inactivity_warned_at: null, inactivity_archive_at: null });
+}
+
+async function recordInactivityReply(creatorId, reason, duration) {
+  return db('creators').where({ id: creatorId }).update({ inactivity_reason: reason, inactivity_duration: duration });
+}
+
+// Same definition as the roster's ⚠️: ACTIVE creators who have posted before and
+// whose newest post is at or before `cutoff`. One grouped query instead of a
+// last-post lookup per creator.
+async function listInactive(guildId, cutoff) {
+  return db('creators')
+    .join('posts', 'posts.creator_id', 'creators.id')
+    .where({ 'creators.guild_id': guildId, 'creators.status': 'ACTIVE' })
+    .groupBy('creators.id')
+    .havingRaw('max(posts.posted_at) <= ?', [cutoff])
+    .select('creators.*')
+    .select(db.raw('max(posts.posted_at) as last_post_at'))
+    .orderBy('last_post_at', 'asc');
+}
+
+async function getDueInactivityArchives() {
+  return db('creators').where({ status: 'ACTIVE' }).whereNotNull('inactivity_archive_at').where('inactivity_archive_at', '<=', db.fn.now());
 }
 
 // Mod-only status, distinct from Step Down/Archive: overrides whatever status the
@@ -100,4 +144,5 @@ module.exports = {
   findOrCreateCreator, getCreatorById, getCreatorByDiscordId, getCreatorByThreadId, setThreadId, setForumPostId,
   updateBoundaries, setDefaultContentType, markApproved, setIntroPosted, setOnBreak, clearBreakReturn,
   reactivate, stepDown, suspend, deleteCreator, listByGuild, getCreatorsOnBreakPastReturn,
+  setInactivityWarning, clearInactivityWarning, recordInactivityReply, listInactive, getDueInactivityArchives,
 };

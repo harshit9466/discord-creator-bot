@@ -151,6 +151,41 @@ deleted the whole post. Three changes:
 - `src/scripts/backfillForumMirrors.js` mirrored the handful of posts that existed
   before this shipped. Run 2026-09-16: 7 mirrored, 0 skipped, 0 failed.
 
+## Phase 6 — inactive-creator warnings and auto-archive
+
+- **Mod panel → Warn Inactive / Archive Inactive** (third button row; re-run
+  `/setup-mod-panel` in the panel's channel to refresh the pinned message).
+  "Inactive" is exactly the roster's ⚠️ rule: an ACTIVE creator who has posted before
+  and whose last post is `INACTIVITY_FLAG_DAYS` or more days old (creators with no
+  posts are not included). Both buttons preview who is affected, need a confirm click,
+  and are limited to mods (mod role or Manage Server).
+- **Warn** posts a message tagging the creator in their creator-space thread and DMs
+  them the same text, each with a **Reply** button. Reply opens a form (reason, how long
+  they plan to stay inactive); submitting it archives the account right away (Creator
+  role removed, space and directory post archived) and stores the answers in
+  `creators.inactivity_reason` / `inactivity_duration`. Mods see them in Manage a
+  Creator, and the duration in the roster. The creator reactivates themselves from My
+  Settings. Creators who already have a pending warning are skipped, and the countdown
+  only starts if the thread message or the DM was actually delivered.
+- **Auto-archive:** each warning stores its own deadline (`inactivity_archive_at` =
+  warning time + the grace period). The existing hourly tick (`events/ready.js`)
+  archives overdue creators — unless they posted after the warning, in which case the
+  warning is cancelled instead. No new timer or polling loop.
+- **Grace period** is a mod setting: Program Settings → Edit Inactivity (1–90 days,
+  default 7). It only affects warnings sent afterwards.
+- **Archive Inactive** archives every inactive creator immediately (warned or not) and
+  DMs them.
+- `services/creatorLifecycle.archiveCreator` is now the single archive implementation
+  (the mod panel's per-creator Archive and the new flows use it). The creator's own
+  Step Down → Archive in `statusFlow.js` still has its own copy.
+- Schema: four `creators` columns plus `guild_settings.inactivity_grace_days`, added by
+  the `hasColumn`/`alterTable` pattern in `initDb` (non-destructive, idempotent).
+- Not built: a reminder when the stated time away ends (the duration is free text,
+  saved for mods but never parsed) and a ping to mods when a creator replies.
+- Tested against a throwaway local Postgres with mock Discord objects (migration from
+  the old schema, the inactive query, warn / reply / auto-archive / bulk-archive
+  flows, settings validation). Not yet exercised against live Discord.
+
 ## Incidents this session
 
 Two production bugs surfaced and fixed during real testing — see

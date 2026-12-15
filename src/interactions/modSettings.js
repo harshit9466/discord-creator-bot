@@ -14,6 +14,7 @@ function buildPanel(settings) {
     .addFields(
       { name: 'Min tracked posts', value: `${settings.eligibility_min_posts}`, inline: true },
       { name: 'Min tenure', value: `${settings.eligibility_min_tenure_days} days`, inline: true },
+      { name: 'Inactivity grace period', value: `${settings.inactivity_grace_days} days`, inline: true },
       { name: 'Tracked channels', value: trackedMentions },
       { name: 'Policy (preview)', value: policyPreview },
     )
@@ -23,6 +24,7 @@ function buildPanel(settings) {
     new ButtonBuilder().setCustomId('modsettings_edit_eligibility').setLabel('Edit Eligibility').setEmoji('✏️').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('modsettings_edit_policy').setLabel('Edit Policy').setEmoji('📄').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('modsettings_view_policy').setLabel('View Full Policy').setEmoji('👁️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('modsettings_edit_inactivity').setLabel('Edit Inactivity').setEmoji('⏳').setStyle(ButtonStyle.Secondary),
   );
 
   return { embeds: [embed], components: [row] };
@@ -113,6 +115,30 @@ async function handlePolicySubmit(interaction) {
   await interaction.editReply(buildPanel(settings));
 }
 
+// Applies to warnings sent from now on — each warning stores its own deadline, so
+// changing this never moves a deadline a creator was already told about.
+async function showInactivityModal(interaction) {
+  const settings = await guildSettingsRepo.getSettings(interaction.guildId);
+  const modal = new ModalBuilder().setCustomId('modsettings_inactivity_modal').setTitle('Inactivity Auto-Archive');
+  modal.addComponents(new ActionRowBuilder().addComponents(
+    new TextInputBuilder().setCustomId('grace_days').setLabel('Days a warned creator has to reply')
+      .setStyle(TextInputStyle.Short).setValue(`${settings.inactivity_grace_days}`).setRequired(true),
+  ));
+  await interaction.showModal(modal);
+}
+
+async function handleInactivitySubmit(interaction) {
+  await interaction.deferReply({ ephemeral: true });
+  const raw = interaction.fields.getTextInputValue('grace_days').trim();
+  const days = Number(raw);
+  if (!Number.isInteger(days) || days < 1 || days > 90) {
+    return interaction.editReply({ content: `The grace period needs to be a whole number of days from 1 to 90 — got "${raw}".` });
+  }
+  const settings = await guildSettingsRepo.updateInactivityGraceDays(interaction.guildId, days, interaction.user.id);
+  await interaction.editReply(buildPanel(settings));
+}
+
 module.exports = {
   postPanel, viewFullPolicy, showEligibilityModal, handleEligibilitySubmit, showPolicyModal, handlePolicySubmit,
+  showInactivityModal, handleInactivitySubmit,
 };

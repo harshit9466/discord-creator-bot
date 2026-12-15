@@ -11,6 +11,7 @@ const requestRepo = require('../db/requestRepository');
 const modRoster = require('./modRoster');
 const modSettings = require('./modSettings');
 const forumDirectory = require('../services/forumDirectory');
+const creatorLifecycle = require('../services/creatorLifecycle');
 const logger = require('../utils/logger');
 
 const STATUS_LABELS = { ACTIVE: '🟢 Active', ON_BREAK: '🟡 On a Break', STEPPED_DOWN: '📦 Archived', SUSPENDED: '🚫 Suspended' };
@@ -28,7 +29,11 @@ function buildPanel() {
     new ButtonBuilder().setCustomId('modpanel_manage').setLabel('Manage a Creator').setEmoji('🔨').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('modpanel_escalated').setLabel('Escalated Reports').setEmoji('🚨').setStyle(ButtonStyle.Danger),
   );
-  return { embeds: [embed], components: [row1, row2] };
+  const row3 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('modpanel_inactwarn').setLabel('Warn Inactive').setEmoji('⚠️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('modpanel_inactarchive').setLabel('Archive Inactive').setEmoji('📦').setStyle(ButtonStyle.Secondary),
+  );
+  return { embeds: [embed], components: [row1, row2, row3] };
 }
 
 // Posts to whichever channel the command was run in, not a fixed config channel
@@ -106,6 +111,16 @@ async function buildManageCard(guild, creator) {
     )
     .setColor(0xE91E8C);
 
+  if (creator.inactivity_archive_at) {
+    const unix = Math.floor(new Date(creator.inactivity_archive_at).getTime() / 1000);
+    embed.addFields({ name: '⚠️ Inactivity warning', value: `Sent — auto-archives <t:${unix}:R> unless they reply or post.` });
+  }
+  if (creator.inactivity_reason || creator.inactivity_duration) {
+    embed.addFields({
+      name: '💤 Inactivity reply',
+      value: `**Planned time away:** ${creator.inactivity_duration || '—'}\n**Reason:** ${creator.inactivity_reason || '—'}`,
+    });
+  }
   if (openSuspension) {
     embed.addFields({
       name: '🚫 Current suspension',
@@ -206,18 +221,11 @@ async function archiveCreator(interaction) {
   const creator = await creatorRepo.getCreatorById(creatorId);
   if (!creator) return interaction.editReply({ content: 'Creator not found.', embeds: [], components: [] });
 
-  await creatorRepo.stepDown(creatorId, 'ARCHIVE');
-  const member = await interaction.guild.members.fetch(creator.discord_user_id).catch(() => null);
-  await member?.roles.remove(config.creatorRoleId).catch((err) => logger.error(`Role removal failed: ${err.message}`));
-  if (creator.thread_id) {
-    const thread = await interaction.guild.channels.fetch(creator.thread_id).catch(() => null);
-    await thread?.setArchived(true).catch(() => {});
-  }
-  await forumDirectory.syncForumPost(interaction.guild, creatorId).catch((err) => logger.warn(`Forum sync failed: ${err.message}`));
-  try {
-    const user = await interaction.client.users.fetch(creator.discord_user_id);
-    await user.send('📦 A mod archived your creator profile. Everything is kept — you can reactivate anytime from My Settings.');
-  } catch (err) { logger.warn(`Could not DM archived creator: ${err.message}`); }
+  await creatorLifecycle.archiveCreator(
+    interaction.guild,
+    creator,
+    '📦 A mod archived your creator profile. Everything is kept — you can reactivate anytime from My Settings.',
+  );
 
   const updated = await creatorRepo.getCreatorById(creatorId);
   await interaction.editReply(await buildManageCard(interaction.guild, updated));

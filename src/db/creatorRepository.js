@@ -113,8 +113,17 @@ async function listInactive(guildId, cutoff) {
     .orderBy('last_post_at', 'asc');
 }
 
-async function getDueInactivityArchives() {
-  return db('creators').where({ status: 'ACTIVE' }).whereNotNull('inactivity_archive_at').where('inactivity_archive_at', '<=', db.fn.now());
+// ACTIVE creators carrying an inactivity warning — a live one (archive_at set) or an
+// attempt that couldn't reach them (archive_at null) — with their newest post, so a
+// single query lets the hourly job cancel, archive or leave each one.
+async function listWarnedWithLastPost() {
+  return db('creators')
+    .leftJoin('posts', 'posts.creator_id', 'creators.id')
+    .where('creators.status', 'ACTIVE')
+    .whereNotNull('creators.inactivity_warned_at')
+    .groupBy('creators.id')
+    .select('creators.*')
+    .select(db.raw('max(posts.posted_at) as last_post_at'));
 }
 
 // Mod-only status, distinct from Step Down/Archive: overrides whatever status the
@@ -144,5 +153,5 @@ module.exports = {
   findOrCreateCreator, getCreatorById, getCreatorByDiscordId, getCreatorByThreadId, setThreadId, setForumPostId,
   updateBoundaries, setDefaultContentType, markApproved, setIntroPosted, setOnBreak, clearBreakReturn,
   reactivate, stepDown, suspend, deleteCreator, listByGuild, getCreatorsOnBreakPastReturn,
-  setInactivityWarning, clearInactivityWarning, recordInactivityReply, listInactive, getDueInactivityArchives,
+  setInactivityWarning, clearInactivityWarning, recordInactivityReply, listInactive, listWarnedWithLastPost,
 };

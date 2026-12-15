@@ -24,7 +24,8 @@ module.exports = {
   eligibilityTrackedChannelIds: (process.env.ELIGIBILITY_TRACKED_CHANNEL_IDS || '')
     .split(',').map((s) => s.trim()).filter(Boolean),
 
-  // Mod roster flags an ACTIVE creator who hasn't posted in this many days
+  // Only seeds the mod-editable "Inactive after" setting (guild_settings) the first
+  // time it exists; mods change it from Program Settings after that.
   inactivityFlagDays: Number(process.env.INACTIVITY_FLAG_DAYS || 21),
 
   // Content-preference roles VerifyBot assigns post-verification — pinged when a

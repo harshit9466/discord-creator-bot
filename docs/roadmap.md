@@ -156,7 +156,7 @@ deleted the whole post. Three changes:
 - **Mod panel → Warn Inactive / Archive Inactive** (third button row; re-run
   `/setup-mod-panel` in the panel's channel to refresh the pinned message).
   "Inactive" is exactly the roster's ⚠️ rule: an ACTIVE creator who has posted before
-  and whose last post is `INACTIVITY_FLAG_DAYS` or more days old (creators with no
+  and whose last post is at least the **Inactive after** setting old (creators with no
   posts are not included). Both buttons preview who is affected, need a confirm click,
   and are limited to mods (mod role or Manage Server).
 - **Warn** posts a message tagging the creator in their creator-space thread and DMs
@@ -167,24 +167,38 @@ deleted the whole post. Three changes:
   Creator, and the duration in the roster. The creator reactivates themselves from My
   Settings. Creators who already have a pending warning are skipped, and the countdown
   only starts if the thread message or the DM was actually delivered.
-- **Auto-archive:** each warning stores its own deadline (`inactivity_archive_at` =
-  warning time + the grace period). The existing hourly tick (`events/ready.js`)
-  archives overdue creators — unless they posted after the warning, in which case the
-  warning is cancelled instead. No new timer or polling loop.
-- **Grace period** is a mod setting: Program Settings → Edit Inactivity (1–90 days,
-  default 7). It only affects warnings sent afterwards.
+- **Two mod settings** in Program Settings (both whole days, mods only):
+  **Inactive After** (1–365, seeded from `INACTIVITY_FLAG_DAYS`) is how long without a
+  post marks a creator inactive, flags them in the roster and triggers the warning;
+  **Archive After Warn** (1–90, default 7) is how long a warned creator has to reply.
+  Changing either never rewrites a warning already sent — each stores its own deadline
+  (`inactivity_archive_at` = warning time + the grace period at that moment).
+- **Automatic warnings** go out on the existing hourly tick (`events/ready.js` →
+  `services/inactivity.runInactivityChecks`) for guilds that switched **Auto-Warn** ON.
+  It is OFF by default because turning it on warns everyone who is already inactive; at
+  most 10 creators per hour, longest-inactive first, so Discord's anti-spam isn't hit
+  by a burst of DMs. A creator is warned once per quiet spell. If neither the thread
+  message nor the DM can be delivered, the attempt is recorded (`inactivity_warned_at`
+  with no deadline) so it isn't retried every hour; a mod can still warn them by hand.
+- **Auto-archive and cancel** run on the same tick, from one query: a warned creator who
+  posted after the warning has it cancelled at once; one whose deadline has passed with
+  no reply is archived and DM'd. No timer or polling loop of its own — with Auto-Warn
+  OFF the extra cost is one small settings query an hour.
 - **Archive Inactive** archives every inactive creator immediately (warned or not) and
   DMs them.
 - `services/creatorLifecycle.archiveCreator` is now the single archive implementation
   (the mod panel's per-creator Archive and the new flows use it). The creator's own
   Step Down → Archive in `statusFlow.js` still has its own copy.
-- Schema: four `creators` columns plus `guild_settings.inactivity_grace_days`, added by
-  the `hasColumn`/`alterTable` pattern in `initDb` (non-destructive, idempotent).
+- Schema: four `creators` columns plus `guild_settings.inactivity_grace_days`,
+  `inactivity_flag_days` and `inactivity_auto_warn`, added by the `hasColumn`/`alterTable`
+  pattern in `initDb` (non-destructive, idempotent; an existing settings row gets
+  `inactivity_flag_days` from `INACTIVITY_FLAG_DAYS` once, when the column is created).
 - Not built: a reminder when the stated time away ends (the duration is free text,
   saved for mods but never parsed) and a ping to mods when a creator replies.
 - Tested against a throwaway local Postgres with mock Discord objects (migration from
   the old schema, the inactive query, warn / reply / auto-archive / bulk-archive
-  flows, settings validation). Not yet exercised against live Discord.
+  flows, auto-warn pacing and per-guild settings, settings validation). Not yet
+  exercised against live Discord.
 
 ## Incidents this session
 

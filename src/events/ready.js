@@ -20,7 +20,7 @@ async function runBreakCheckins(client) {
 // each owning a timer; one failing never skips the other.
 async function runHourlyChecks(client) {
   await runBreakCheckins(client).catch((err) => logger.error('Break check-in run failed:', { error: err.message }));
-  await inactivity.runAutoArchive(client).catch((err) => logger.error('Inactivity auto-archive run failed:', { error: err.message }));
+  await inactivity.runInactivityChecks(client);
 }
 
 module.exports = {

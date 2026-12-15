@@ -1,5 +1,5 @@
 const { EmbedBuilder } = require('discord.js');
-const config = require('../config');
+const guildSettingsRepo = require('../db/guildSettingsRepository');
 const creatorRepo = require('../db/creatorRepository');
 const postRepo = require('../db/postRepository');
 
@@ -13,6 +13,7 @@ const STATUS_LABEL = { ACTIVE: '🟢', ON_BREAK: '🟡', STEPPED_DOWN: '📦' };
 async function postRoster(interaction) {
   await interaction.deferReply({ ephemeral: true });
 
+  const { inactivity_flag_days: flagDays } = await guildSettingsRepo.getSettings(interaction.guildId);
   const creators = await creatorRepo.listByGuild(interaction.guildId);
   creators.sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9));
 
@@ -35,14 +36,14 @@ async function postRoster(interaction) {
     const lastPost = await postRepo.getLastPostDate(creator.id);
     if (!lastPost) return `${icon} **${name}** — no posts yet`;
     const daysSince = Math.floor((Date.now() - new Date(lastPost).getTime()) / (1000 * 60 * 60 * 24));
-    const flag = daysSince >= config.inactivityFlagDays ? ' ⚠️ inactive' : '';
+    const flag = daysSince >= flagDays ? ' ⚠️ inactive' : '';
     return `${icon} **${name}** — last post ${daysSince}d ago${flag}`;
   }));
 
   const embed = new EmbedBuilder()
     .setTitle('📋 Creator Roster')
     .setDescription(lines.join('\n') || '_No creators yet._')
-    .setFooter({ text: `${creators.length} total · ⚠️ = no post in ${config.inactivityFlagDays}+ days` })
+    .setFooter({ text: `${creators.length} total · ⚠️ = no post in ${flagDays}+ days` })
     .setColor(0xE91E8C);
 
   await interaction.editReply({ embeds: [embed] });

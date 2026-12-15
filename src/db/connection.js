@@ -242,6 +242,25 @@ async function initDb() {
     });
   }
 
+  // "Inactive after N days without a post": the one threshold behind the roster ⚠️,
+  // Warn/Archive Inactive and the automatic warnings. Seeded once from
+  // INACTIVITY_FLAG_DAYS for guilds that already have a settings row; after that the
+  // mod-editable value is the source of truth.
+  if (!(await db.schema.hasColumn('guild_settings', 'inactivity_flag_days'))) {
+    await db.schema.alterTable('guild_settings', (t) => {
+      t.integer('inactivity_flag_days').unsigned().notNullable().defaultTo(21);
+    });
+    await db('guild_settings').update({ inactivity_flag_days: Number(process.env.INACTIVITY_FLAG_DAYS || 21) });
+  }
+
+  // Automatic warnings are opt-in: switching them on warns everyone who is already
+  // inactive at that moment, so it must be a deliberate mod action, not a deploy side effect.
+  if (!(await db.schema.hasColumn('guild_settings', 'inactivity_auto_warn'))) {
+    await db.schema.alterTable('guild_settings', (t) => {
+      t.boolean('inactivity_auto_warn').notNullable().defaultTo(false);
+    });
+  }
+
   // One row per suspension event, not columns on creators — a mod lifting a
   // suspension shouldn't erase the record that it happened. Lets the mod panel
   // show both "is this creator currently suspended" (whereNull('lifted_at')) and

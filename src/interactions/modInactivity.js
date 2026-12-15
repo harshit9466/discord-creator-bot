@@ -1,16 +1,10 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
-const config = require('../config');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const guildSettingsRepo = require('../db/guildSettingsRepository');
 const inactivity = require('../services/inactivity');
+const { isMod } = require('../utils/permissions');
 
 const MODS_ONLY = 'Mods only.';
 const MAX_LISTED = 30; // keeps the embed description well under Discord's 4096 characters
-
-// Both buttons live on the pinned mod panel, which anyone who can see that channel
-// can click — and these act on every inactive creator at once.
-function isMod(interaction) {
-  return interaction.member.roles.cache.has(config.modRoleId) || interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild);
-}
 
 function describeCreator(creator) {
   const posted = `last post ${inactivity.daysSince(creator.last_post_at)}d ago`;
@@ -40,8 +34,9 @@ function confirmRow(confirmId, confirmLabel, confirmStyle) {
   );
 }
 
-function noInactiveMessage() {
-  return `✅ No inactive creators right now (nobody has gone ${config.inactivityFlagDays}+ days without a post).`;
+async function noInactiveMessage(guildId) {
+  const { inactivity_flag_days: flagDays } = await guildSettingsRepo.getSettings(guildId);
+  return `✅ No inactive creators right now (nobody has gone ${flagDays}+ days without a post).`;
 }
 
 // --- Warn ---
@@ -51,7 +46,7 @@ async function startWarn(interaction) {
   if (!isMod(interaction)) return interaction.editReply({ content: MODS_ONLY });
 
   const inactive = await inactivity.listInactiveCreators(interaction.guildId);
-  if (inactive.length === 0) return interaction.editReply({ content: noInactiveMessage() });
+  if (inactive.length === 0) return interaction.editReply({ content: await noInactiveMessage(interaction.guildId) });
 
   const toWarn = inactive.filter((creator) => !creator.inactivity_archive_at);
   if (toWarn.length === 0) {
@@ -97,7 +92,7 @@ async function startArchive(interaction) {
   if (!isMod(interaction)) return interaction.editReply({ content: MODS_ONLY });
 
   const inactive = await inactivity.listInactiveCreators(interaction.guildId);
-  if (inactive.length === 0) return interaction.editReply({ content: noInactiveMessage() });
+  if (inactive.length === 0) return interaction.editReply({ content: await noInactiveMessage(interaction.guildId) });
 
   const embed = new EmbedBuilder()
     .setTitle(`📦 Archive ${plural(inactive.length, 'inactive creator')}`)
@@ -112,7 +107,7 @@ async function confirmArchive(interaction) {
   if (!isMod(interaction)) return interaction.editReply({ content: MODS_ONLY, embeds: [], components: [] });
 
   const inactive = await inactivity.listInactiveCreators(interaction.guildId);
-  if (inactive.length === 0) return interaction.editReply({ content: noInactiveMessage(), embeds: [], components: [] });
+  if (inactive.length === 0) return interaction.editReply({ content: await noInactiveMessage(interaction.guildId), embeds: [], components: [] });
 
   const result = await inactivity.archiveInactive(interaction.guild, inactive);
   const lines = [`📦 Archived ${plural(result.archived, 'creator')}.`];

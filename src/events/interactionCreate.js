@@ -57,7 +57,9 @@ function resolveHandler(interaction) {
     if (id === 'modsettings_edit_eligibility') return modSettings.showEligibilityModal;
     if (id === 'modsettings_edit_policy') return modSettings.showPolicyModal;
     if (id === 'modsettings_view_policy') return modSettings.viewFullPolicy;
-    if (id === 'modsettings_edit_inactivity') return modSettings.showInactivityModal;
+    if (id === 'modsettings_edit_flagdays') return modSettings.showFlagDaysModal;
+    if (id === 'modsettings_edit_grace') return modSettings.showGraceModal;
+    if (id === 'modsettings_toggle_autowarn') return modSettings.toggleAutoWarn;
 
     if (id === 'modpanel_inactwarn') return modInactivity.startWarn;
     if (id === 'modpanel_inactwarn_go') return modInactivity.confirmWarn;
@@ -137,7 +139,8 @@ function resolveHandler(interaction) {
     if (id.startsWith('reqreportmodal_')) return reports.handleRequestReportModal;
     if (id === 'modsettings_eligibility_modal') return modSettings.handleEligibilitySubmit;
     if (id === 'modsettings_policy_modal') return modSettings.handlePolicySubmit;
-    if (id === 'modsettings_inactivity_modal') return modSettings.handleInactivitySubmit;
+    if (id === 'modsettings_flagdays_modal') return modSettings.handleFlagDaysSubmit;
+    if (id === 'modsettings_grace_modal') return modSettings.handleGraceSubmit;
     if (id.startsWith('inactmodal_')) return inactivityFlow.handleReplySubmit;
     if (id.startsWith('modpanel_suspendmodal_')) return modPanel.handleSuspendSubmit;
     if (id.startsWith('introcustommodal_')) return introFlow.handleCustomModalSubmit;

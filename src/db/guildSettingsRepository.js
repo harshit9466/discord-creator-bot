@@ -27,6 +27,7 @@ async function getSettings(guildId) {
     eligibility_min_tenure_days: config.eligibilityMinTenureDays,
     eligibility_tracked_channel_ids: config.eligibilityTrackedChannelIds.join(','),
     creator_policy: DEFAULT_POLICY,
+    inactivity_flag_days: config.inactivityFlagDays,
   }).onConflict('guild_id').ignore();
 
   const row = await db('guild_settings').where({ guild_id: guildId }).first();
@@ -62,15 +63,24 @@ async function updatePolicy(guildId, policyText, updatedBy) {
   return getSettings(guildId);
 }
 
-async function updateInactivityGraceDays(guildId, days, updatedBy) {
+async function updateFields(guildId, fields, updatedBy) {
   await getSettings(guildId);
-  await db('guild_settings').where({ guild_id: guildId }).update({
-    inactivity_grace_days: days,
-    updated_at: db.fn.now(),
-    updated_by: updatedBy,
-  });
+  await db('guild_settings').where({ guild_id: guildId }).update({ ...fields, updated_at: db.fn.now(), updated_by: updatedBy });
   cache.delete(guildId);
   return getSettings(guildId);
 }
 
-module.exports = { getSettings, trackedChannelIds, updateEligibility, updatePolicy, updateInactivityGraceDays };
+const updateInactivityFlagDays = (guildId, days, updatedBy) => updateFields(guildId, { inactivity_flag_days: days }, updatedBy);
+const updateInactivityGraceDays = (guildId, days, updatedBy) => updateFields(guildId, { inactivity_grace_days: days }, updatedBy);
+const setInactivityAutoWarn = (guildId, enabled, updatedBy) => updateFields(guildId, { inactivity_auto_warn: enabled }, updatedBy);
+
+// Straight from the DB, not the cache: the hourly job only needs the guilds that
+// turned automatic warnings on, and for everyone else this is one cheap query.
+async function listAutoWarnSettings() {
+  return db('guild_settings').where({ inactivity_auto_warn: true });
+}
+
+module.exports = {
+  getSettings, trackedChannelIds, updateEligibility, updatePolicy,
+  updateInactivityFlagDays, updateInactivityGraceDays, setInactivityAutoWarn, listAutoWarnSettings,
+};
